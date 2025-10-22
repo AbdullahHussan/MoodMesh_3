@@ -143,10 +143,132 @@ class CommunityResponse(BaseModel):
     is_member: bool = False
     created_at: datetime
 
+# JWT Helper Functions
+def create_access_token(data: dict):
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRATION_HOURS)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+    return encoded_jwt
+
+def verify_token(token: str):
+    try:
+        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token has expired")
+    except jwt.JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    token = credentials.credentials
+    payload = verify_token(token)
+    user_id = payload.get("user_id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    
+    return user
+
 # API Routes
 @api_router.get("/")
 async def root():
     return {"message": "MoodMesh API - Mental Health Support Platform"}
+
+# Authentication Routes
+@api_router.post("/auth/register", response_model=Token)
+async def register(user_data: UserRegister):
+    try:
+        # Check if username already exists
+        existing_user = await db.users.find_one({"username": user_data.username})
+        if existing_user:
+            raise HTTPException(status_code=400, detail="Username already exists")
+        
+        # Validate username
+        if len(user_data.username.strip()) < 3:
+            raise HTTPException(status_code=400, detail="Username must be at least 3 characters long")
+        
+        # Validate password
+        if len(user_data.password) < 6:
+            raise HTTPException(status_code=400, detail="Password must be at least 6 characters long")
+        
+        # Hash password
+        password_hash = bcrypt.hashpw(user_data.password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+        
+        # Create user
+        user_id = str(uuid.uuid4())
+        user = User(
+            user_id=user_id,
+            username=user_data.username.strip(),
+            password_hash=password_hash,
+            wellness_stars=0
+        )
+        
+        # Save to database
+        doc = user.model_dump()
+        doc['created_at'] = doc['created_at'].isoformat()
+        await db.users.insert_one(doc)
+        
+        # Create user profile for backward compatibility
+        profile = UserProfile(
+            user_id=user_id,
+            username=user_data.username.strip(),
+            wellness_stars=0
+        )
+        await db.user_profiles.insert_one(profile.model_dump())
+        
+        # Generate JWT token
+        access_token = create_access_token({"user_id": user_id, "username": user_data.username.strip()})
+        
+        return Token(
+            access_token=access_token,
+            token_type="bearer",
+            user_id=user_id,
+            username=user_data.username.strip()
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error during registration: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/auth/login", response_model=Token)
+async def login(user_data: UserLogin):
+    try:
+        # Find user
+        user = await db.users.find_one({"username": user_data.username})
+        if not user:
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+        
+        # Verify password
+        if not bcrypt.checkpw(user_data.password.encode('utf-8'), user['password_hash'].encode('utf-8')):
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+        
+        # Generate JWT token
+        access_token = create_access_token({"user_id": user['user_id'], "username": user['username']})
+        
+        return Token(
+            access_token=access_token,
+            token_type="bearer",
+            user_id=user['user_id'],
+            username=user['username']
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error during login: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/auth/verify")
+async def verify_token_endpoint(current_user: dict = Depends(get_current_user)):
+    return {
+        "valid": True,
+        "user_id": current_user['user_id'],
+        "username": current_user['username']
+    }
 
 @api_router.post("/mood/log", response_model=MoodLog)
 async def log_mood(mood_input: MoodLogCreate):
