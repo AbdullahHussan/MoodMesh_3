@@ -35,9 +35,39 @@ sio = socketio.AsyncServer(
     engineio_logger=True
 )
 
+# JWT Configuration
+JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', 'default_secret_key')
+JWT_ALGORITHM = os.environ.get('JWT_ALGORITHM', 'HS256')
+JWT_EXPIRATION_HOURS = int(os.environ.get('JWT_EXPIRATION_HOURS', '720'))
+
+security = HTTPBearer()
+
 # Create FastAPI app
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
+
+# Authentication Models
+class UserRegister(BaseModel):
+    username: str
+    password: str
+
+class UserLogin(BaseModel):
+    username: str
+    password: str
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+    user_id: str
+    username: str
+
+class User(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    username: str
+    password_hash: str
+    wellness_stars: int = 0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 # Models
 class MoodLogCreate(BaseModel):
