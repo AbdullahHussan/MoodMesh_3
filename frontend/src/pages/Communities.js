@@ -38,8 +38,9 @@ const Communities = () => {
 
   useEffect(() => {
     const storedUser = localStorage.getItem("moodmesh_user");
-    if (!storedUser) {
-      navigate("/");
+    const storedToken = localStorage.getItem("moodmesh_token");
+    if (!storedUser || !storedToken) {
+      navigate("/login");
       return;
     }
     const userData = JSON.parse(storedUser);
