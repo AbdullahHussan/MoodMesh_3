@@ -68,7 +68,8 @@ const Dashboard = () => {
 
   const handleLogout = () => {
     localStorage.removeItem("moodmesh_user");
-    navigate("/");
+    localStorage.removeItem("moodmesh_token");
+    navigate("/login");
   };
 
   if (!user) return null;
