@@ -25,34 +25,17 @@ const socket = io(BACKEND_URL);
 // Home Page
 const Home = () => {
   const navigate = useNavigate();
-  const [username, setUsername] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
     const storedUser = localStorage.getItem("moodmesh_user");
-    if (storedUser) {
+    const storedToken = localStorage.getItem("moodmesh_token");
+    
+    if (storedUser && storedToken) {
       navigate("/dashboard");
+    } else {
+      navigate("/login");
     }
   }, [navigate]);
-
-  const handleGetStarted = async () => {
-    if (!username.trim()) {
-      toast.error("Please enter your name");
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const response = await axios.post(`${API}/profile/create?username=${encodeURIComponent(username)}`);
-      localStorage.setItem("moodmesh_user", JSON.stringify(response.data));
-      toast.success("Welcome to MoodMesh!");
-      navigate("/dashboard");
-    } catch (error) {
-      toast.error("Failed to create profile");
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-teal-50 to-emerald-50 flex items-center justify-center p-6">
