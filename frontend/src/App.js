@@ -14,6 +14,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { Brain, MessageCircle, Star, Sparkles, Heart, Users, Send, LogOut, Bot } from "lucide-react";
 import Communities from "@/pages/Communities";
+import Login from "@/pages/Login";
+import Register from "@/pages/Register";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
